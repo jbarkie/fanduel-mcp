@@ -69,10 +69,26 @@ export function buildTools(deps: tools.Deps): ToolDef[] {
   ];
 }
 
+// Constant-time check of the path token. Hashing both sides gives timingSafeEqual two
+// equal-length buffers, so a shorter or longer path cannot skip the compare (or throw:
+// timingSafeEqual rejects different lengths). A thrown compare fails closed.
+async function pathTokenMatches(pathname: string, token: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [got, want] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(pathname)),
+    crypto.subtle.digest("SHA-256", enc.encode(`/mcp/${token}`)),
+  ]);
+  try {
+    return crypto.subtle.timingSafeEqual(new Uint8Array(got), new Uint8Array(want));
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (!env.MCP_PATH_TOKEN || url.pathname !== `/mcp/${env.MCP_PATH_TOKEN}`) return new Response("Not found", { status: 404 });
+    if (!env.MCP_PATH_TOKEN || !(await pathTokenMatches(url.pathname, env.MCP_PATH_TOKEN))) return new Response("Not found", { status: 404 });
     return handleMcp(request, buildTools({ cache: new DataCache(env.CACHE), now: () => new Date() }));
   },
 };
