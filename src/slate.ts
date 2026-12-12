@@ -2,7 +2,7 @@
 // pipeline as the cache job.
 import { assignPositions, carryOpeningLines, parseGames, parseProps, weekFor, weekWindows } from "./fanduel";
 import { parseNbaGames, parseNbaProps } from "./nba";
-import type { GameLine, NbaGame, NbaPlayerProps, NbaSlate, PlayerProps, Slate } from "./types";
+import type { GameLine, NbaGame, NbaSlate, Slate } from "./types";
 
 // Props are only fetched for games kicking off within this window; later games rarely have any.
 const PROPS_HORIZON_MS = 8 * 24 * 3600 * 1000;
@@ -32,31 +32,38 @@ export interface SlateInput {
   now: Date;
 }
 
+// A refresh can span kickoff. Never use newly fetched markets for a game
+// that has started by the time its pages are collected.
+function collectPlayers<P extends { game: string }>(
+  games: GameLine[], tabs: Map<string, any[]>, prev: { games: GameLine[]; players: P[] } | null,
+  now: Date, parse: (id: string, pages: any[]) => P[],
+): P[] {
+  const players: P[] = [];
+  for (const g of games) {
+    if (Date.parse(g.kickoff) <= now.getTime()) {
+      const old = prev?.games.find((x) => x.id === g.id);
+      g.spread = old?.spread ?? null;
+      g.total = old?.total ?? null;
+      g.moneyline = old?.moneyline ?? null;
+      const kept = prev?.players.filter((p) => p.game === g.id) ?? [];
+      players.push(...kept);
+      g.props_fetched = kept.length > 0;
+      continue;
+    }
+    const pages = tabs.get(g.id);
+    if (!pages) continue;
+    players.push(...parse(g.id, pages));
+    g.props_fetched = true;
+  }
+  return players;
+}
+
 export function buildSlate(input: SlateInput): { slate: Slate; warnings: string[] } {
   const { scoreboard, games, tabs, prev, now } = input;
   const warnings: string[] = [];
   if (!weekWindows(scoreboard).length) warnings.push("ESPN calendar had no regular-season weeks; games have week: null.");
 
-  const players: PlayerProps[] = [];
-  for (const g of games) {
-    const pages = tabs.get(g.id);
-    if (!pages) continue;
-    players.push(...parseProps(g.id, pages));
-    g.props_fetched = true;
-  }
-
-  // A started game keeps its last pre-game lines and props from the previous slate.
-  if (prev) {
-    for (const g of games.filter((g) => !g.props_fetched && Date.parse(g.kickoff) <= now.getTime())) {
-      const old = prev.games.find((x) => x.id === g.id);
-      if (old) Object.assign(g, { spread: old.spread, total: old.total, moneyline: old.moneyline });
-      const kept = prev.players.filter((p) => p.game === g.id);
-      if (kept.length) {
-        players.push(...kept);
-        g.props_fetched = true;
-      }
-    }
-  }
+  const players = collectPlayers(games, tabs, prev, now, parseProps);
   carryOpeningLines(games, players, prev);
 
   const unmatched = assignPositions(players, input.espnPlayers ?? [], games);
@@ -82,24 +89,7 @@ export interface NbaSlateInput {
 // and so drop out of the slate.
 export function buildNbaSlate(input: NbaSlateInput): { slate: NbaSlate; warnings: string[] } {
   const { games, tabs, prev, now } = input;
-  const players: NbaPlayerProps[] = [];
-  for (const g of games) {
-    const pages = tabs.get(g.id);
-    if (!pages) continue;
-    players.push(...parseNbaProps(g.id, pages));
-    g.props_fetched = true;
-  }
-  if (prev) {
-    for (const g of games.filter((g) => !g.props_fetched && Date.parse(g.kickoff) <= now.getTime())) {
-      const old = prev.games.find((x) => x.id === g.id);
-      if (old) Object.assign(g, { spread: old.spread, total: old.total, moneyline: old.moneyline });
-      const kept = prev.players.filter((p) => p.game === g.id);
-      if (kept.length) {
-        players.push(...kept);
-        g.props_fetched = true;
-      }
-    }
-  }
+  const players = collectPlayers(games, tabs, prev, now, parseNbaProps);
   carryOpeningLines(games, players, prev);
   const unteamed = players.filter((p) => !p.team).length;
   const warnings = unteamed ? [`${unteamed} NBA players with props have no team (FanDuel showed no team).`] : [];

@@ -48,12 +48,24 @@ function weekGames(d: Loaded, week?: number) {
   return d.slate.games.filter((g) => Date.parse(g.kickoff) > t - 12 * 3600 * 1000 && Date.parse(g.kickoff) < t + 8 * 24 * 3600 * 1000);
 }
 
+export function startedGameGaps(games: GameLine[]) {
+  const gaps: string[] = [];
+  const saved: string[] = [];
+  const missing: string[] = [];
+  for (const g of games) {
+    if (g.spread || g.total || g.moneyline) saved.push(label(g));
+    else missing.push(label(g));
+  }
+  if (saved.length) gaps.push(`Started games show their last pre-game lines: ${saved.join(", ")}.`);
+  if (missing.length) gaps.push(`No pre-game lines cached for: ${missing.join(", ")}. Live odds are omitted.`);
+  return gaps;
+}
+
 function scopeGaps(d: Loaded, games: GameLine[]) {
   const gaps: string[] = [];
   const noProps = games.filter((g) => !g.props_fetched).map(label);
   if (noProps.length) gaps.push(`No player props cached for: ${noProps.join(", ")} (not posted yet, or the game started before the first fetch).`);
-  const started = games.filter((g) => hasStarted(d, g)).map(label);
-  if (started.length) gaps.push(`Started games show their last pre-game lines: ${started.join(", ")}.`);
+  gaps.push(...startedGameGaps(games.filter((g) => hasStarted(d, g))));
   return gaps;
 }
 
@@ -129,11 +141,17 @@ export function resolvePlayer<P extends { norm: string; team: string | null }>(
   query: string,
   teamOf: (q: string) => string | null = resolveTeam,
 ): { hit?: P; candidates?: P[] } {
+  // A surname can also be a team city (e.g. P.J. Washington).
+  const full = normalizeName(query);
+  const matches = players.filter((p) => p.norm === full);
+  if (matches.length === 1) return { hit: matches[0] };
+  if (matches.length > 1) return { candidates: matches };
+
   const words = query.trim().split(/\s+/);
   const team = words.length > 1 ? teamOf(words[words.length - 1]) : null;
-  const q = normalizeName(team ? words.slice(0, -1).join(" ") : query);
+  const q = team ? normalizeName(words.slice(0, -1).join(" ")) : full;
   const pool = team ? players.filter((p) => p.team === team) : players;
-  const exact = pool.filter((p) => p.norm === q);
+  const exact = team ? pool.filter((p) => p.norm === q) : [];
   if (exact.length === 1) return { hit: exact[0] };
   if (exact.length > 1) return { candidates: exact };
   const tokens = q.split(" ").filter(Boolean);

@@ -43,6 +43,22 @@ describe("get_games", () => {
     expect(r.data_gaps.join(" ")).toMatch(/No player props cached for: .*PIT @ NO/);
   });
 
+  it("hides live NFL lines on the first refresh after kickoff", async () => {
+    const scoreboard = fx("espn_scoreboard.json");
+    const game = gamesFromPages(fx("nfl_page.json"), scoreboard).find((g) => g.id === NE_CHI)!;
+    const built = buildSlate({
+      games: [game], scoreboard, espnPlayers: [], tabs: new Map(), prev: null, now: new Date(game.kickoff),
+    });
+    expect(game).toMatchObject({ spread: null, total: null, moneyline: null });
+    const r: any = await tools.getGames(deps(game.kickoff, {
+      data: built.slate, fetched_at: game.kickoff, source: "test", warnings: built.warnings,
+    }));
+    expect(r.games[0]).not.toHaveProperty("win_prob");
+    expect(r.games[0]).not.toHaveProperty("implied_points");
+    expect(r.data_gaps.join(" ")).toContain("No pre-game lines cached for: NE @ CHI");
+    expect(r.data_gaps.join(" ")).not.toContain("show their last pre-game lines");
+  });
+
   it("filters by team and week", async () => {
     const r: any = await tools.getGames(deps(), "Bears");
     expect(r.games.map((g: any) => g.game)).toEqual(["NE @ CHI"]);

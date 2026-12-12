@@ -1,7 +1,7 @@
 // NBA tools: game lines and player props from the cached FanDuel NBA slate.
 import { resolveNbaTeam } from "./nba";
 import { impliedPoints, impliedProb, noVig, round } from "./odds";
-import { moved, resolvePlayer, STALE_MS, type Deps } from "./tools";
+import { moved, resolvePlayer, startedGameGaps, STALE_MS, type Deps } from "./tools";
 import { NBA_STATS, type Cached, type Line, type NbaGame, type NbaPlayerProps, type NbaSlate, type NbaStat } from "./types";
 
 const SOURCES = { odds: "FanDuel Sportsbook public web API (UNOFFICIAL, undocumented), NBA pages, cached about hourly" };
@@ -48,8 +48,7 @@ function scopeGaps(d: Loaded, games: NbaGame[]) {
   const gaps: string[] = [];
   const noProps = games.filter((g) => !g.props_fetched).map(label);
   if (noProps.length) gaps.push(`No player props cached for: ${noProps.join(", ")} (FanDuel posts NBA props on game day; the job fetches them within 30 hours of tip-off).`);
-  const started = games.filter((g) => hasStarted(d, g)).map(label);
-  if (started.length) gaps.push(`Started games show their last pre-game lines: ${started.join(", ")}.`);
+  gaps.push(...startedGameGaps(games.filter((g) => hasStarted(d, g))));
   return gaps;
 }
 

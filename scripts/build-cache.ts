@@ -31,7 +31,6 @@ async function getJson(url: string, saveAs: string, headers: Record<string, stri
   return body;
 }
 
-const now = new Date();
 const entries: Array<{ key: string; value: string }> = [];
 const failed: string[] = [];
 
@@ -65,6 +64,7 @@ async function nfl() {
   const scoreboard = await getJson("https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard", "espn_scoreboard.json");
   const games = gamesFromPages(await getJson(nflPageUrl(), "nfl_page.json"), scoreboard);
   if (!games.length) throw new Error("FanDuel's NFL page listed no games; keeping the cached NFL slate.");
+  const now = new Date();
   const tabs = await fetchTabs(games.filter((g) => wantsProps(g, now)), PROP_TABS, warnings);
 
   // ESPN's public player list (no login) supplies positions.
@@ -79,7 +79,7 @@ async function nfl() {
     warnings.push(`ESPN player list: ${(e as Error).message}`);
   }
 
-  const built = buildSlate({ scoreboard, games, tabs, espnPlayers, prev: readPrev<Slate>(prevFile), now });
+  const built = buildSlate({ scoreboard, games, tabs, espnPlayers, prev: readPrev<Slate>(prevFile), now: new Date() });
   const slate: Cached<Slate> = {
     data: built.slate,
     fetched_at: new Date().toISOString(),
@@ -96,8 +96,9 @@ async function nba() {
   const warnings: string[] = [];
   const games = nbaGamesFromPage(await getJson(nbaPageUrl(), "nba_page.json"));
   if (!games.length) throw new Error("FanDuel's NBA page listed no games; keeping the cached NBA slate.");
+  const now = new Date();
   const tabs = await fetchTabs(games.filter((g) => wantsNbaProps(g, now)), NBA_PROP_TABS, warnings);
-  const built = buildNbaSlate({ games, tabs, prev: readPrev<NbaSlate>(prevNbaFile), now });
+  const built = buildNbaSlate({ games, tabs, prev: readPrev<NbaSlate>(prevNbaFile), now: new Date() });
   const slate: Cached<NbaSlate> = {
     data: built.slate,
     fetched_at: new Date().toISOString(),

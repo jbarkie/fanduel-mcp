@@ -74,6 +74,26 @@ describe("NBA slate", () => {
     expect(wantsNbaProps({ kickoff: "2026-12-12T14:00:00Z" }, now)).toBe(false);
   });
 
+  it.each([null, { games: [], players: [] }])("drops live NBA markets without a matching snapshot (prev: %j)", async (prev) => {
+    const game = nbaGamesFromPage(fx("nba_page.json")).find((g) => g.id === GSW_CLE)!;
+    const built = buildNbaSlate({ games: [game], tabs: new Map(), prev, now: new Date(game.kickoff) });
+    expect(game).toMatchObject({ spread: null, total: null, moneyline: null });
+    const r: any = await nba.getNbaGames(deps(game.kickoff, {
+      data: built.slate, fetched_at: game.kickoff, source: "test", warnings: built.warnings,
+    }));
+    expect(r.games[0]).not.toHaveProperty("win_prob");
+    expect(r.games[0]).not.toHaveProperty("implied_points");
+    expect(r.data_gaps.join(" ")).toContain("No pre-game lines cached for: GSW @ CLE");
+    expect(r.data_gaps.join(" ")).not.toContain("show their last pre-game lines");
+  });
+
+  it("ignores tabs collected across tip-off", () => {
+    const game = nbaGamesFromPage(fx("nba_page.json")).find((g) => g.id === GSW_CLE)!;
+    const built = buildNbaSlate({ games: [game], tabs: tabs(), prev: null, now: new Date(game.kickoff) });
+    expect(built.slate.players).toEqual([]);
+    expect(game.props_fetched).toBe(false);
+  });
+
   it("keeps pre-game lines for started games and carries opening lines", () => {
     const prev = slate().data;
     const curry = prev.players.find((p) => p.name === "Stephen Curry")!;
@@ -120,6 +140,17 @@ describe("NBA tools", () => {
     expect(late.data_gaps.join(" ")).toMatch(/Started games show their last pre-game lines: .*GSW @ CLE/);
     clearMemo();
     await expect(nba.getNbaGames(deps(undefined, null))).rejects.toThrow(/Refresh cache/);
+  });
+
+  it("matches a full surname before trying a trailing team filter", async () => {
+    const cached = slate();
+    const game = cached.data.games.find((g) => g.id === GSW_CLE)!;
+    game.away = "DAL";
+    cached.data.players = [
+      { name: "P.J. Washington", norm: "pj washington", team: "DAL", game: game.id, lines: {}, double_double: 500, triple_double: null },
+    ];
+    const r: any = await nba.getNbaPlayerProps(deps(undefined, cached), ["PJ Washington", "P.J. Washington DAL", "P.J. Washington WAS"]);
+    expect(r.players.map((p: any) => p.name ?? p.status)).toEqual(["P.J. Washington", "P.J. Washington", "no_props"]);
   });
 
   it("looks up players by name, with team tiebreaks and no-props answers", async () => {
