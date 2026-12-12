@@ -43,3 +43,25 @@ export interface Cached<T> {
   source: string;
   warnings: string[];
 }
+
+// NBA: FanDuel's main (non-alt) over/under player props.
+export const NBA_STATS = ["pts", "reb", "ast", "threes", "pra", "pts_reb", "pts_ast", "reb_ast"] as const;
+export type NbaStat = (typeof NBA_STATS)[number];
+
+export interface NbaPlayerProps {
+  name: string;
+  norm: string;
+  team: string | null; // NBA abbreviation, from the runner's team logo
+  game: string; // FanDuel event id
+  lines: Partial<Record<NbaStat, Line>>;
+  double_double: number | null; // American odds (one-sided)
+  triple_double: number | null;
+}
+
+// Same shape as an NFL game; week is always null.
+export type NbaGame = GameLine;
+
+export interface NbaSlate {
+  games: NbaGame[];
+  players: NbaPlayerProps[];
+}

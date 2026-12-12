@@ -21,7 +21,7 @@ const METHOD =
   "A prop line is roughly the median outcome, not the average.";
 
 // The cache job runs hourly; allow for GitHub's cron delays before calling it stale.
-const STALE_MS = 3 * 3600 * 1000;
+export const STALE_MS = 3 * 3600 * 1000;
 
 interface Loaded {
   slate: Slate;
@@ -48,12 +48,24 @@ function weekGames(d: Loaded, week?: number) {
   return d.slate.games.filter((g) => Date.parse(g.kickoff) > t - 12 * 3600 * 1000 && Date.parse(g.kickoff) < t + 8 * 24 * 3600 * 1000);
 }
 
+export function startedGameGaps(games: GameLine[]) {
+  const gaps: string[] = [];
+  const saved: string[] = [];
+  const missing: string[] = [];
+  for (const g of games) {
+    if (g.spread || g.total || g.moneyline) saved.push(label(g));
+    else missing.push(label(g));
+  }
+  if (saved.length) gaps.push(`Started games show their last pre-game lines: ${saved.join(", ")}.`);
+  if (missing.length) gaps.push(`No pre-game lines cached for: ${missing.join(", ")}. Live odds are omitted.`);
+  return gaps;
+}
+
 function scopeGaps(d: Loaded, games: GameLine[]) {
   const gaps: string[] = [];
   const noProps = games.filter((g) => !g.props_fetched).map(label);
   if (noProps.length) gaps.push(`No player props cached for: ${noProps.join(", ")} (not posted yet, or the game started before the first fetch).`);
-  const started = games.filter((g) => hasStarted(d, g)).map(label);
-  if (started.length) gaps.push(`Started games show their last pre-game lines: ${started.join(", ")}.`);
+  gaps.push(...startedGameGaps(games.filter((g) => hasStarted(d, g))));
   return gaps;
 }
 
@@ -72,7 +84,7 @@ function envelope(d: Loaded, body: Record<string, unknown>, extraGaps: string[] 
   };
 }
 
-const moved = (l: Line) => (l[0] !== l[3] ? { opened: l[3] } : {});
+export const moved = (l: Line) => (l[0] !== l[3] ? { opened: l[3] } : {});
 
 function gameView(d: Loaded, g: GameLine, playerCount: number) {
   const out: Record<string, unknown> = {
@@ -124,12 +136,22 @@ function playerView(d: Loaded, p: PlayerProps) {
 
 // Exact normalized name, then a unique "all words present" match. An optional trailing
 // team ("Mike Williams NYJ") narrows duplicates.
-function resolvePlayer(players: PlayerProps[], query: string): { hit?: PlayerProps; candidates?: PlayerProps[] } {
+export function resolvePlayer<P extends { norm: string; team: string | null }>(
+  players: P[],
+  query: string,
+  teamOf: (q: string) => string | null = resolveTeam,
+): { hit?: P; candidates?: P[] } {
+  // A surname can also be a team city (e.g. P.J. Washington).
+  const full = normalizeName(query);
+  const matches = players.filter((p) => p.norm === full);
+  if (matches.length === 1) return { hit: matches[0] };
+  if (matches.length > 1) return { candidates: matches };
+
   const words = query.trim().split(/\s+/);
-  const team = words.length > 1 ? resolveTeam(words[words.length - 1]) : null;
-  const q = normalizeName(team ? words.slice(0, -1).join(" ") : query);
+  const team = words.length > 1 ? teamOf(words[words.length - 1]) : null;
+  const q = team ? normalizeName(words.slice(0, -1).join(" ")) : full;
   const pool = team ? players.filter((p) => p.team === team) : players;
-  const exact = pool.filter((p) => p.norm === q);
+  const exact = team ? pool.filter((p) => p.norm === q) : [];
   if (exact.length === 1) return { hit: exact[0] };
   if (exact.length > 1) return { candidates: exact };
   const tokens = q.split(" ").filter(Boolean);

@@ -90,10 +90,16 @@ describe("MCP protocol", () => {
     const empty = { get: async () => null };
     const client = await connect(buildTools({ cache: new DataCache(empty), now: () => new Date() }));
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(["get_games", "get_player_props", "get_game_props", "rank_players"]);
+    expect(tools.map((t) => t.name)).toEqual([
+      "get_games", "get_player_props", "get_game_props", "rank_players",
+      "get_nba_games", "get_nba_player_props", "get_nba_game_props", "rank_nba_players",
+    ]);
     const res: any = await client.callTool({ name: "get_games", arguments: {} });
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toMatch(/Refresh cache/);
+    const nba: any = await client.callTool({ name: "get_nba_games", arguments: {} });
+    expect(nba.isError).toBe(true);
+    expect(nba.content[0].text).toMatch(/No FanDuel NBA data/);
     await client.close();
   });
 
