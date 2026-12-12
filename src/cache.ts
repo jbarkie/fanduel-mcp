@@ -1,6 +1,6 @@
-import type { Cached, Slate } from "./types";
+import type { Cached, NbaSlate, Slate } from "./types";
 
-export const KEYS = { slate: "slate" };
+export const KEYS = { slate: "slate", nba: "nba_slate" };
 
 export interface KVLike {
   get(key: string, type: "text"): Promise<string | null>;
@@ -26,4 +26,5 @@ export const clearMemo = () => memo.clear();
 export class DataCache {
   constructor(readonly kv: KVLike) {}
   slate = () => read<Cached<Slate>>(this.kv, KEYS.slate);
+  nba = () => read<Cached<NbaSlate>>(this.kv, KEYS.nba);
 }

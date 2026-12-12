@@ -21,7 +21,7 @@ const METHOD =
   "A prop line is roughly the median outcome, not the average.";
 
 // The cache job runs hourly; allow for GitHub's cron delays before calling it stale.
-const STALE_MS = 3 * 3600 * 1000;
+export const STALE_MS = 3 * 3600 * 1000;
 
 interface Loaded {
   slate: Slate;
@@ -72,7 +72,7 @@ function envelope(d: Loaded, body: Record<string, unknown>, extraGaps: string[] 
   };
 }
 
-const moved = (l: Line) => (l[0] !== l[3] ? { opened: l[3] } : {});
+export const moved = (l: Line) => (l[0] !== l[3] ? { opened: l[3] } : {});
 
 function gameView(d: Loaded, g: GameLine, playerCount: number) {
   const out: Record<string, unknown> = {
@@ -124,9 +124,13 @@ function playerView(d: Loaded, p: PlayerProps) {
 
 // Exact normalized name, then a unique "all words present" match. An optional trailing
 // team ("Mike Williams NYJ") narrows duplicates.
-function resolvePlayer(players: PlayerProps[], query: string): { hit?: PlayerProps; candidates?: PlayerProps[] } {
+export function resolvePlayer<P extends { norm: string; team: string | null }>(
+  players: P[],
+  query: string,
+  teamOf: (q: string) => string | null = resolveTeam,
+): { hit?: P; candidates?: P[] } {
   const words = query.trim().split(/\s+/);
-  const team = words.length > 1 ? resolveTeam(words[words.length - 1]) : null;
+  const team = words.length > 1 ? teamOf(words[words.length - 1]) : null;
   const q = normalizeName(team ? words.slice(0, -1).join(" ") : query);
   const pool = team ? players.filter((p) => p.team === team) : players;
   const exact = pool.filter((p) => p.norm === q);

@@ -24,11 +24,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The current slate supplies opening lines and pre-game lines for games in progress.
-      - name: Read previous slate
+      # The current slates supply opening lines and pre-game lines for games in progress.
+      - name: Read previous slates
         run: |
           mkdir -p .cache
           npx wrangler kv key get slate --namespace-id "${{ vars.KV_NAMESPACE_ID }}" --remote > .cache/prev.json || rm -f .cache/prev.json
+          npx wrangler kv key get nba_slate --namespace-id "${{ vars.KV_NAMESPACE_ID }}" --remote > .cache/prev-nba.json || rm -f .cache/prev-nba.json
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -36,6 +37,7 @@ jobs:
         run: |
           PREV=""
           if [ -s .cache/prev.json ]; then PREV="--prev .cache/prev.json"; fi
+          if [ -s .cache/prev-nba.json ]; then PREV="$PREV --prev-nba .cache/prev-nba.json"; fi
           npx tsx scripts/build-cache.ts --out .cache/bulk.json $PREV
       - name: Write to Workers KV
         run: npx wrangler kv bulk put .cache/bulk.json --namespace-id "${{ vars.KV_NAMESPACE_ID }}" --remote

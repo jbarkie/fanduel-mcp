@@ -22,21 +22,22 @@ const STAT_NAMES: Record<string, Stat> = {
   "Rushing + Receiving Yds": "rush_rec_yds",
 };
 
-const odds = (r: any): number | null => {
+export const odds = (r: any): number | null => {
   const o = r?.winRunnerOdds?.americanDisplayOdds;
   const v = o?.americanOddsInt ?? o?.americanOdds;
   return typeof v === "number" && r.runnerStatus === "ACTIVE" ? v : null;
 };
-const openMarkets = (page: any): any[] => Object.values(page?.attachments?.markets ?? {}).filter((m: any) => m.marketStatus === "OPEN");
+export const openMarkets = (page: any): any[] => Object.values(page?.attachments?.markets ?? {}).filter((m: any) => m.marketStatus === "OPEN");
 
-// NFL games ("Away Team @ Home Team") with their spread, total and moneyline.
-export function parseGames(page: any): Omit<GameLine, "week" | "props_fetched">[] {
+// Games ("Away Team @ Home Team") with their spread, total and moneyline. `teams` maps
+// FanDuel's full team names to abbreviations; events with other names are skipped.
+export function parseGames(page: any, teams: Record<string, string> = TEAMS): Omit<GameLine, "week" | "props_fetched">[] {
   const markets = openMarkets(page);
   const games: Omit<GameLine, "week" | "props_fetched">[] = [];
   for (const e of Object.values(page?.attachments?.events ?? {}) as any[]) {
     const [awayName, homeName] = String(e.name).split(" @ ");
-    const away = TEAMS[awayName], home = TEAMS[homeName];
-    if (!away || !home) continue; // futures, specials, draft
+    const away = teams[awayName], home = teams[homeName];
+    if (!away || !home) continue; // futures, specials, draft, virtual games
     const id = String(e.eventId);
     const mine = markets.filter((m) => String(m.eventId) === id);
     const byType = (t: string) => mine.find((m) => m.marketType === t);
@@ -144,7 +145,8 @@ export function assignPositions(players: PlayerProps[], espnPlayers: any[], game
 
 // Keeps the first line the cache job saw for each game and player prop, so tools can show
 // movement. Lines that disappear and come back start fresh.
-export function carryOpeningLines(games: GameLine[], players: PlayerProps[], prev: { games: GameLine[]; players: PlayerProps[] } | null) {
+type WithLines = { game: string; norm: string; lines: Partial<Record<string, Line>> };
+export function carryOpeningLines<P extends WithLines>(games: GameLine[], players: P[], prev: { games: GameLine[]; players: P[] } | null) {
   if (!prev) return;
   const prevGames = new Map(prev.games.map((g) => [g.id, g]));
   for (const g of games) {
@@ -156,7 +158,7 @@ export function carryOpeningLines(games: GameLine[], players: PlayerProps[], pre
   for (const p of players) {
     const old = prevPlayers.get(`${p.game}|${p.norm}`);
     if (!old) continue;
-    for (const [stat, line] of Object.entries(p.lines) as Array<[Stat, Line]>) {
+    for (const [stat, line] of Object.entries(p.lines) as Array<[string, Line]>) {
       const was = old.lines[stat];
       if (was) line[3] = was[3];
     }

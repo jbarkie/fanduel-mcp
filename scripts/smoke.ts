@@ -17,6 +17,11 @@ const calls: Array<[string, Record<string, unknown>]> = [
   ["get_game_props", { game: "DET" }],
   ["rank_players", { stat: "rec_yds", position: "WR", limit: 5 }],
   ["rank_players", { stat: "anytime_td", limit: 5 }],
+  ["get_nba_games", {}],
+  ["get_nba_player_props", { players: ["Stephen Curry", "Green", "Nobody Atall"] }],
+  ["get_nba_game_props", { game: "CLE" }],
+  ["rank_nba_players", { stat: "pts", limit: 5 }],
+  ["rank_nba_players", { stat: "double_double", limit: 5 }],
 ];
 for (const [name, args] of calls) {
   const t0 = Date.now();
